@@ -1,0 +1,63 @@
+# OpenBao Java SDK v0.1 design
+
+The SDK targets Java 8+ with no runtime dependencies. It implements a subset
+of the OpenBao and Vault HTTP APIs ([openapi.yaml](openapi.yaml)); it is neither
+a BetterCloud API/ABI replacement nor a generated client. BetterCloud 5.1.0
+informs the synchronous design, not the public types or routing heuristics.
+
+## Public interface
+
+- `OpenBaoClient.builder(URI)` accepts an HTTP(S) origin (no path prefix, query,
+  fragment, or user info). Configure `token`, `namespace`,
+  `connectTimeoutMillis` (default 5000), `readTimeoutMillis` (default 15000),
+  and `sslContext`. No configuration is read from environment variables.
+- Clients are immutable and reusable across threads. `withToken` returns a
+  new client with the same endpoint, namespace, timeouts and TLS settings.
+- `kvV1(mount)` and `kvV2(mount)` return `KvClient`, with `read`, `write`,
+  `list`, and `delete`. `read` returns an immutable `Map<String, Object>`;
+  nested objects and lists are immutable and numbers use `BigDecimal`.
+  Writes take maps with string keys and JSON values (maps, lists, strings,
+  booleans, numbers, and null). `list("")` addresses the mount root. A final
+  slash is accepted on non-root list paths so returned directory keys can be
+  passed back to `list`.
+- `auth().loginAppRole(roleId, secretId)` and
+  `auth().loginAppRole(mount, roleId, secretId)` return an `AppRoleLogin` with
+  the token, lease duration in seconds and renewable flag. Login sends the
+  namespace, if set, but not an existing token. No automatic renewal.
+- Remote failures are checked `OpenBaoException`s: `HTTP`, `TRANSPORT`, or
+  `RESPONSE_FORMAT`; `getStatusCode()` returns the HTTP status when known,
+  otherwise `-1`. Invalid local arguments fail with `IllegalArgumentException`.
+
+## Request flow and failure behavior
+
+`KvClient` / `AuthClient` → internal request executor → `HttpTransport` → JDK
+`HttpURLConnection` or `HttpsURLConnection` → bounded UTF-8 JSON codec.
+
+Mounts and paths are relative, with each segment independently encoded as
+UTF-8. Empty internal segments, dot segments and backslashes are rejected.
+There is no mount discovery, no inferred KV version, and no fallback request.
+List uses `GET ?list=true`; v2 delete soft-deletes the latest version only.
+
+The transport preserves JDK certificate and hostname verification. A custom
+`SSLContext` applies only to that client; no global defaults are changed.
+The SDK does not follow 3xx responses or actively retry. A network failure
+while writing does not prove the operation did not happen. The read timeout
+is not an overall deadline; the JDK transport does not expose a separate write
+timeout. Use a single node, the active node, or an entry
+point that forwards requests transparently. Use HTTPS outside local tests.
+
+Read/list/login require a JSON success response with the expected fields;
+write/delete accept any 2xx without requiring a response body. A 404 is not
+converted to an empty value or list. HTTP errors are not parsed for their
+message; URLs, credentials, server bodies and low-level exception messages
+are not included in SDK error messages. The codec vendors minimal-json
+0.9.5 (MIT), uses a 4 MiB response cap, and limits JSON depth to 64.
+
+## Verification and scope
+
+Mock-server tests cover HTTP/TLS and failure cases. Docker Compose integration
+runs the same real-service use cases against OpenBao and Vault Community, with
+sub-namespace coverage on OpenBao. Java 8 and 21 each run the packaged-JAR smoke
+test. Vault Enterprise namespaces are not verified. Other authentication
+methods, HA redirects, administration, CAS, historical reads, undelete and
+permanent destruction are out of scope.

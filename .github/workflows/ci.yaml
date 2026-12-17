@@ -1,0 +1,38 @@
+name: SDK verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install openapi-spec-validator==0.7.2
+      - run: openapi-spec-validator openapi.yaml
+  unit-and-jar:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        java: ['8', '21']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - run: mvn -B -ntp clean package
+      - run: ./scripts/smoke-jar.sh
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: ./scripts/test-integration.sh

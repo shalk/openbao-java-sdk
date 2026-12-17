@@ -1,0 +1,4 @@
+This artifact includes minimal-json 0.9.5 by EclipseSource, under the MIT license.
+Source: https://github.com/ralfstx/minimal-json/tree/0.9.5
+Local changes: package relocation; parser nesting limit reduced from 1000 to 64.
+See LICENSE-minimal-json.txt in this directory for the upstream license.

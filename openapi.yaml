@@ -1,0 +1,245 @@
+openapi: 3.0.3
+info:
+  title: OpenBao Java SDK HTTP subset
+  version: 0.1.0
+  description: >-
+    Wire contract for the operations used by this SDK on OpenBao and Vault.
+    Mount and path placeholders represent slash-separated segments, encoded
+    independently; examples show literal segments. This is not a codegen input.
+servers:
+  - url: http://127.0.0.1:8200
+    description: Local development only; use HTTPS for real credentials.
+security:
+  - VaultToken: []
+paths:
+  /v1/{mount}/{path}:
+    parameters:
+      - $ref: '#/components/parameters/Mount'
+      - $ref: '#/components/parameters/Path'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: readOrListKv1
+      summary: Read a KV v1 secret, or list keys when list=true
+      parameters:
+        - $ref: '#/components/parameters/OptionalList'
+      responses:
+        '200':
+          description: For read, data contains the secret. For list, data.keys contains the keys.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataEnvelope'
+              examples:
+                read:
+                  value: {data: {enabled: true, items: [1, demo]}}
+                list:
+                  value: {data: {keys: [example, nested/]}}
+        '403': {$ref: '#/components/responses/Denied'}
+        '404': {$ref: '#/components/responses/Missing'}
+    post:
+      operationId: writeKv1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Secret'}
+            example: {enabled: true, items: [1, demo]}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Denied'}
+    delete:
+      operationId: deleteKv1
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Denied'}
+  /v1/{mount}/:
+    parameters:
+      - $ref: '#/components/parameters/Mount'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: listKv1Root
+      parameters:
+        - $ref: '#/components/parameters/List'
+      responses:
+        '200': {$ref: '#/components/responses/Keys'}
+        '403': {$ref: '#/components/responses/Denied'}
+        '404': {$ref: '#/components/responses/Missing'}
+  /v1/{mount}/data/{path}:
+    parameters:
+      - $ref: '#/components/parameters/Mount'
+      - $ref: '#/components/parameters/Path'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: readKv2
+      responses:
+        '200':
+          description: Latest version's secret and server metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [data]
+                    properties:
+                      data: {$ref: '#/components/schemas/Secret'}
+                      metadata: {type: object}
+              example: {data: {data: {enabled: true}, metadata: {version: 1}}}
+        '403': {$ref: '#/components/responses/Denied'}
+        '404': {$ref: '#/components/responses/Missing'}
+    post:
+      operationId: writeKv2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DataEnvelope'}
+            example: {data: {enabled: true}}
+      responses:
+        '200': {description: Written; the SDK does not expose write metadata}
+        '403': {$ref: '#/components/responses/Denied'}
+    delete:
+      operationId: deleteKv2
+      summary: Soft-delete the latest version
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Denied'}
+  /v1/{mount}/metadata/{path}:
+    parameters:
+      - $ref: '#/components/parameters/Mount'
+      - $ref: '#/components/parameters/Path'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: listKv2
+      parameters:
+        - $ref: '#/components/parameters/List'
+      responses:
+        '200': {$ref: '#/components/responses/Keys'}
+        '403': {$ref: '#/components/responses/Denied'}
+        '404': {$ref: '#/components/responses/Missing'}
+  /v1/{mount}/metadata/:
+    parameters:
+      - $ref: '#/components/parameters/Mount'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: listKv2Root
+      parameters:
+        - $ref: '#/components/parameters/List'
+      responses:
+        '200': {$ref: '#/components/responses/Keys'}
+        '403': {$ref: '#/components/responses/Denied'}
+        '404': {$ref: '#/components/responses/Missing'}
+  /v1/auth/{mount}/login:
+    parameters:
+      - $ref: '#/components/parameters/Mount'
+      - $ref: '#/components/parameters/Namespace'
+    post:
+      operationId: loginAppRole
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role_id, secret_id]
+              properties:
+                role_id: {type: string}
+                secret_id: {type: string}
+            example: {role_id: example-role-id, secret_id: example-secret-id}
+      responses:
+        '200':
+          description: Login result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [auth]
+                properties:
+                  auth:
+                    type: object
+                    required: [client_token, lease_duration, renewable]
+                    properties:
+                      client_token: {type: string}
+                      lease_duration: {type: integer, format: int64, minimum: 0}
+                      renewable: {type: boolean}
+              example: {auth: {client_token: example-token, lease_duration: 300, renewable: true}}
+        '400': {description: Invalid login input or credentials}
+        '403': {$ref: '#/components/responses/Denied'}
+        '404': {$ref: '#/components/responses/Missing'}
+components:
+  securitySchemes:
+    VaultToken:
+      type: apiKey
+      in: header
+      name: X-Vault-Token
+  parameters:
+    Mount:
+      name: mount
+      in: path
+      required: true
+      description: Mount point relative to /v1 or /v1/auth; may contain multiple segments.
+      schema: {type: string, minLength: 1}
+      example: team/secret
+    Path:
+      name: path
+      in: path
+      required: true
+      description: Relative secret or directory path, for example app/config.
+      schema: {type: string, minLength: 1}
+      example: app/config
+    Namespace:
+      name: X-Vault-Namespace
+      in: header
+      description: Optional configured namespace. Omitted for root.
+      schema: {type: string, minLength: 1}
+    OptionalList:
+      name: list
+      in: query
+      description: Omit to read; send true to list.
+      schema: {type: boolean, enum: [true]}
+    List:
+      name: list
+      in: query
+      required: true
+      schema: {type: boolean, enum: [true]}
+  schemas:
+    Secret:
+      type: object
+      additionalProperties: true
+    DataEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/Secret'}
+  responses:
+    NoContent:
+      description: Successful operation with no body
+    Denied:
+      description: Permission denied
+      content:
+        application/json:
+          example: {errors: [permission denied]}
+    Missing:
+      description: Secret, directory, mount, or route not found; can also indicate a deleted KV v2 secret
+      content:
+        application/json:
+          example: {errors: []}
+    Keys:
+      description: Directory keys; directory entries end with a slash
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items: {type: string}
+          example: {data: {keys: [example, nested/]}}
