@@ -1,10 +1,12 @@
 # OpenBao Java SDK
 
-A synchronous **Java 8+** client with **no runtime dependencies** for the
+A synchronous **Java 8+** client with **no external runtime dependencies** for the
 OpenBao and Vault KV APIs. It supports KV v1 and v2 (read, write, list, delete),
 static tokens, AppRole login, and optional namespace headers. The first
 version is under development (`0.1.0-SNAPSHOT`); build it locally with
 `mvn install` and use `io.github.shalk:openbao-java-sdk:0.1.0-SNAPSHOT`.
+Apache HttpClient 5 Classic and minimal-json are resolved at build time and
+relocated into the main JAR. Applications do not need to supply either library.
 
 ## Use a token
 
@@ -78,3 +80,4 @@ baselines verified by the suite:
 These pinned versions are test fixtures, not deployment recommendations. Vault
 Enterprise namespaces have not been verified. See the [HTTP contract](openapi.yaml)
 and the [design](DESIGN.md) for the full scope and failure behavior.
+# openbao-java-sdk
