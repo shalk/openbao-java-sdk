@@ -149,6 +149,19 @@ public class OpenBaoClientTest {
     }
 
     @Test
+    public void doesNotRetryServiceUnavailable() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        URI endpoint = mock(exchange -> {
+            int attempt = hits.incrementAndGet();
+            exchange.getResponseHeaders().set("Retry-After", "0");
+            reply(exchange, attempt == 1 ? 503 : 200, "{\"data\":{}}");
+        });
+        KvClient kv = OpenBaoClient.builder(endpoint).build().kvV1("kv");
+        failure(OpenBaoException.Kind.HTTP, 503, () -> kv.read("key"));
+        assertEquals(1, hits.get());
+    }
+
+    @Test
     public void errorsDoNotExposeCredentialsOrResponseBodies() throws Exception {
         URI endpoint = mock(exchange -> {
             record(exchange);
@@ -198,7 +211,7 @@ public class OpenBaoClientTest {
             exchange.sendResponseHeaders(200, 0);
             try (OutputStream out = exchange.getResponseBody()) {
                 byte[] chunk = new byte[8192];
-                for (int pos = 0; pos <= UrlConnectionTransport.MAX_RESPONSE_BYTES; pos += chunk.length) {
+                for (int pos = 0; pos <= ApacheHttpTransport.MAX_RESPONSE_BYTES; pos += chunk.length) {
                     out.write(chunk);
                 }
             }

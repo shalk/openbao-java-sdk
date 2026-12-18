@@ -81,3 +81,8 @@ These pinned versions are test fixtures, not deployment recommendations. Vault
 Enterprise namespaces have not been verified. See the [HTTP contract](openapi.yaml)
 and the [design](DESIGN.md) for the full scope and failure behavior.
 # openbao-java-sdk
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE). Third-party
+licenses and notices are included under `META-INF/` in the SDK JAR.

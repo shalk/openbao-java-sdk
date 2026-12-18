@@ -96,14 +96,14 @@ public final class OpenBaoClient {
             return this;
         }
 
-        /** Uses this context for TLS; the JDK still verifies the server hostname. */
+        /** Uses this context for TLS; the transport still verifies the server hostname. */
         public Builder sslContext(SSLContext sslContext) {
             this.sslContext = sslContext;
             return this;
         }
 
         public OpenBaoClient build() {
-            HttpTransport transport = new UrlConnectionTransport(origin, connectTimeoutMillis, readTimeoutMillis, sslContext);
+            HttpTransport transport = new ApacheHttpTransport(origin, connectTimeoutMillis, readTimeoutMillis, sslContext);
             return new OpenBaoClient(transport, token, namespace);
         }
 

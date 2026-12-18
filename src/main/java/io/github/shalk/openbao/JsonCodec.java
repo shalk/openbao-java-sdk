@@ -1,10 +1,10 @@
 package io.github.shalk.openbao;
 
-import io.github.shalk.openbao.internal.json.Json;
-import io.github.shalk.openbao.internal.json.JsonArray;
-import io.github.shalk.openbao.internal.json.JsonObject;
-import io.github.shalk.openbao.internal.json.JsonValue;
-import io.github.shalk.openbao.internal.json.ParseException;
+import com.eclipsesource.json.Json;
+import com.eclipsesource.json.JsonArray;
+import com.eclipsesource.json.JsonObject;
+import com.eclipsesource.json.JsonValue;
+import com.eclipsesource.json.ParseException;
 
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
@@ -39,9 +39,36 @@ final class JsonCodec {
     static Map<String, Object> decode(HttpTransport.Response response) throws OpenBaoException {
         try {
             String json = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(response.body)).toString();
+            checkNestingDepth(json, response.status);
             return object(fromJson(Json.parse(json)), response.status);
         } catch (CharacterCodingException | ParseException | NumberFormatException e) {
             throw invalidResponse(response.status);
+        }
+    }
+
+    // Check depth before entering the upstream recursive parser. That parser handles JSON syntax.
+    private static void checkNestingDepth(String json, int status) throws OpenBaoException {
+        boolean inString = false;
+        int depth = 0;
+        for (int i = 0; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (inString) {
+                if (c == '\\') {
+                    i++; // The next character is escaped and cannot close the string.
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else if (c == '"') {
+                inString = true;
+            } else if (c == '{' || c == '[') {
+                if (++depth > MAX_DEPTH) {
+                    throw invalidResponse(status);
+                }
+            } else if (c == '}' || c == ']') {
+                if (--depth < 0) {
+                    throw invalidResponse(status);
+                }
+            }
         }
     }
 

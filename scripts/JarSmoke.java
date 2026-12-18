@@ -40,8 +40,17 @@ public final class JarSmoke {
     private static void verifyPom(String path) throws Exception {
         try (JarFile jar = new JarFile(path)) {
             JarEntry pom = jar.getJarEntry("META-INF/maven/io.github.shalk/openbao-java-sdk/pom.xml");
-            if (pom == null || jar.getJarEntry("META-INF/LICENSE-minimal-json.txt") == null) {
-                throw new AssertionError("SDK JAR must contain its POM and vendored license");
+            if (pom == null || jar.getJarEntry("META-INF/LICENSE-minimal-json.txt") == null
+                    || jar.getJarEntry("META-INF/LICENSE-slf4j.txt") == null
+                    || jar.getJarEntry("META-INF/LICENSE") == null || jar.getJarEntry("META-INF/NOTICE") == null) {
+                throw new AssertionError("SDK JAR must contain its POM and bundled licenses and notices");
+            }
+            if (jar.getJarEntry("io/github/shalk/openbao/internal/http/hc/client5/http/impl/classic/HttpClients.class") == null
+                    || jar.getJarEntry("io/github/shalk/openbao/internal/json/Json.class") == null
+                    || jar.stream().anyMatch(entry -> entry.getName().startsWith("org/apache/hc/")
+                            || entry.getName().startsWith("org/slf4j/")
+                            || entry.getName().startsWith("com/eclipsesource/json/"))) {
+                throw new AssertionError("Bundled dependencies must be present only in relocated packages");
             }
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);

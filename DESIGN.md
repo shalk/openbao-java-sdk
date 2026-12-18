@@ -1,6 +1,6 @@
 # OpenBao Java SDK v0.1 design
 
-The SDK targets Java 8+ with no runtime dependencies. It implements a subset
+The SDK targets Java 8+ with no external runtime dependencies. It implements a subset
 of the OpenBao and Vault HTTP APIs ([openapi.yaml](openapi.yaml)); it is neither
 a BetterCloud API/ABI replacement nor a generated client. BetterCloud 5.1.0
 informs the synchronous design, not the public types or routing heuristics.
@@ -30,19 +30,26 @@ informs the synchronous design, not the public types or routing heuristics.
 
 ## Request flow and failure behavior
 
-`KvClient` / `AuthClient` → internal request executor → `HttpTransport` → JDK
-`HttpURLConnection` or `HttpsURLConnection` → bounded UTF-8 JSON codec.
+`KvClient` / `AuthClient` → `HttpTransport` → Apache HttpClient 5 (classic,
+synchronous) → bounded UTF-8 JSON codec.
+
+The transport closes its connection and HTTP client after each call. It does
+not expose connection pooling or a public close lifecycle. Maven Shade embeds
+and relocates HttpClient, HttpCore, a silent SLF4J binding, and minimal-json in
+the main JAR.
+The dependency-reduced POM does not expose those artifacts to consumers.
+The JAR retains the upstream license and notice files.
 
 Mounts and paths are relative, with each segment independently encoded as
 UTF-8. Empty internal segments, dot segments and backslashes are rejected.
 There is no mount discovery, no inferred KV version, and no fallback request.
 List uses `GET ?list=true`; v2 delete soft-deletes the latest version only.
 
-The transport preserves JDK certificate and hostname verification. A custom
+The transport verifies the server certificate chain and hostname. A custom
 `SSLContext` applies only to that client; no global defaults are changed.
 The SDK does not follow 3xx responses or actively retry. A network failure
 while writing does not prove the operation did not happen. The read timeout
-is not an overall deadline; the JDK transport does not expose a separate write
+is not an overall deadline; the SDK does not expose a separate write
 timeout. Use a single node, the active node, or an entry
 point that forwards requests transparently. Use HTTPS outside local tests.
 
@@ -50,8 +57,9 @@ Read/list/login require a JSON success response with the expected fields;
 write/delete accept any 2xx without requiring a response body. A 404 is not
 converted to an empty value or list. HTTP errors are not parsed for their
 message; URLs, credentials, server bodies and low-level exception messages
-are not included in SDK error messages. The codec vendors minimal-json
-0.9.5 (MIT), uses a 4 MiB response cap, and limits JSON depth to 64.
+are not included in SDK error messages. The codec uses upstream minimal-json
+0.9.5 (MIT) without source changes. The SDK caps responses at 4 MiB and
+checks the 64-container nesting limit before invoking the parser.
 
 ## Verification and scope
 
