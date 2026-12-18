@@ -1,12 +1,13 @@
 # OpenBao Java SDK
 
-A synchronous **Java 8+** client with **no external runtime dependencies** for the
-OpenBao and Vault KV APIs. It supports KV v1 and v2 (read, write, list, delete),
-static tokens, AppRole login, and optional namespace headers. The first
-version is under development (`0.1.0-SNAPSHOT`); build it locally with
-`mvn install` and use `io.github.shalk:openbao-java-sdk:0.1.0-SNAPSHOT`.
-Apache HttpClient 5 Classic and minimal-json are resolved at build time and
-relocated into the main JAR. Applications do not need to supply either library.
+A synchronous **Java 8+** client for the OpenBao and Vault KV APIs. It supports
+KV v1 and v2 (read, write, list, delete), static tokens, AppRole login, and
+optional namespace headers. The first version is under development
+(`0.1.0-SNAPSHOT`); build it locally with `mvn install` and use
+`io.github.shalk:openbao-java-sdk:0.1.0-SNAPSHOT`. The SDK declares Apache
+HttpClient 5 Classic and minimal-json as normal runtime dependencies.
+`slf4j-api` is declared as `provided`; add an SLF4J binding in your application
+to capture HTTP client logs (otherwise SLF4J falls back to a no-op logger).
 
 ## Use a token
 
@@ -62,7 +63,7 @@ replacement for the BetterCloud driver.
 
 ```sh
 mvn clean package                 # HTTP and TLS unit tests, no Docker needed
-./scripts/smoke-jar.sh            # Smoke test of the JAR with no other dependencies
+./scripts/smoke-jar.sh            # Smoke test of the packaged JAR with its runtime dependencies
 ./scripts/test-integration.sh     # Requires Docker Compose v2 and curl
 ```
 
@@ -84,5 +85,4 @@ and the [design](DESIGN.md) for the full scope and failure behavior.
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE). Third-party
-licenses and notices are included under `META-INF/` in the SDK JAR.
+Licensed under the [Apache License, Version 2.0](LICENSE).

@@ -9,13 +9,14 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.jar.JarEntry;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.jar.JarFile;
 
-/** Standalone consumer: compile and run using only the published-style SDK JAR and the JDK. */
+/** Consumer smoke test: compile and run using the SDK JAR and its declared runtime dependencies. */
 public final class JarSmoke {
     public static void main(String[] args) throws Exception {
-        verifyPom(args[0]);
+        verifyJar(args[0]);
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/smoke/data/example", exchange -> {
             byte[] body = "{\"data\":{\"data\":{\"message\":\"works\"}}}".getBytes(StandardCharsets.UTF_8);
@@ -34,35 +35,53 @@ public final class JarSmoke {
         } finally {
             server.stop(0);
         }
-        System.out.println("Standalone SDK JAR verified on Java " + System.getProperty("java.version"));
+        System.out.println("SDK JAR verified on Java " + System.getProperty("java.version"));
     }
 
-    private static void verifyPom(String path) throws Exception {
+    private static void verifyJar(String path) throws Exception {
         try (JarFile jar = new JarFile(path)) {
-            JarEntry pom = jar.getJarEntry("META-INF/maven/io.github.shalk/openbao-java-sdk/pom.xml");
-            if (pom == null || jar.getJarEntry("META-INF/LICENSE-minimal-json.txt") == null
-                    || jar.getJarEntry("META-INF/LICENSE-slf4j.txt") == null
-                    || jar.getJarEntry("META-INF/LICENSE") == null || jar.getJarEntry("META-INF/NOTICE") == null) {
-                throw new AssertionError("SDK JAR must contain its POM and bundled licenses and notices");
-            }
-            if (jar.getJarEntry("io/github/shalk/openbao/internal/http/hc/client5/http/impl/classic/HttpClients.class") == null
-                    || jar.getJarEntry("io/github/shalk/openbao/internal/json/Json.class") == null
+            if (jar.getJarEntry("META-INF/LICENSE") == null
                     || jar.stream().anyMatch(entry -> entry.getName().startsWith("org/apache/hc/")
                             || entry.getName().startsWith("org/slf4j/")
                             || entry.getName().startsWith("com/eclipsesource/json/"))) {
-                throw new AssertionError("Bundled dependencies must be present only in relocated packages");
+                throw new AssertionError("SDK JAR must contain only SDK classes and its license");
             }
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            try (InputStream stream = jar.getInputStream(pom)) {
-                NodeList dependencies = factory.newDocumentBuilder().parse(stream).getElementsByTagName("dependency");
-                for (int i = 0; i < dependencies.getLength(); i++) {
-                    NodeList scopes = ((Element) dependencies.item(i)).getElementsByTagName("scope");
-                    if (scopes.getLength() != 1 || !"test".equals(scopes.item(0).getTextContent().trim())) {
-                        throw new AssertionError("SDK POM must not declare consumer dependencies");
-                    }
+            if (jar.getJarEntry("META-INF/maven/io.github.shalk/openbao-java-sdk/pom.xml") == null) {
+                throw new AssertionError("SDK JAR must contain its POM");
+            }
+            for (String required : new String[]{"org.apache.httpcomponents.client5:httpclient5:compile",
+                    "com.eclipsesource.minimal-json:minimal-json:compile",
+                    "org.slf4j:slf4j-api:provided"}) {
+                if (!pomDependencies(jar).containsKey(required)) {
+                    throw new AssertionError("SDK POM must declare " + required);
                 }
             }
+            if (pomDependencies(jar).containsKey("org.slf4j:slf4j-nop:runtime")) {
+                throw new AssertionError("SDK POM must not declare slf4j-nop");
+            }
         }
+    }
+
+    private static Map<String, String> pomDependencies(JarFile jar) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        try (InputStream stream = jar.getInputStream(
+                jar.getJarEntry("META-INF/maven/io.github.shalk/openbao-java-sdk/pom.xml"))) {
+            NodeList dependencies = factory.newDocumentBuilder().parse(stream).getElementsByTagName("dependency");
+            Map<String, String> result = new HashMap<>();
+            for (int i = 0; i < dependencies.getLength(); i++) {
+                Element dependency = (Element) dependencies.item(i);
+                String group = text(dependency, "groupId");
+                String artifact = text(dependency, "artifactId");
+                String scope = text(dependency, "scope");
+                result.put(group + ":" + artifact + ":" + (scope.isEmpty() ? "compile" : scope), scope);
+            }
+            return result;
+        }
+    }
+
+    private static String text(Element parent, String tag) {
+        NodeList nodes = parent.getElementsByTagName(tag);
+        return nodes.getLength() == 0 ? "" : nodes.item(0).getTextContent().trim();
     }
 }

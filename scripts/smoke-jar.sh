@@ -9,5 +9,9 @@ if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
     exit 2
 fi
 mkdir -p target/jar-smoke
-"${JAVA_HOME:+$JAVA_HOME/bin/}javac" -cp "$1" -d target/jar-smoke scripts/JarSmoke.java
-"${JAVA_HOME:+$JAVA_HOME/bin/}java" -cp "$1:target/jar-smoke" JarSmoke "$1"
+# compile scope includes the provided slf4j-api needed at runtime by HttpClient.
+mvn -q -B -ntp dependency:build-classpath -DincludeScope=compile \
+    -Dmdep.outputFile=target/runtime-classpath.txt
+classpath="$1:$(cat target/runtime-classpath.txt)"
+"${JAVA_HOME:+$JAVA_HOME/bin/}javac" -cp "$classpath" -d target/jar-smoke scripts/JarSmoke.java
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" -cp "$classpath:target/jar-smoke" JarSmoke "$1"

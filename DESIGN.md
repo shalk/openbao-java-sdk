@@ -1,6 +1,6 @@
 # OpenBao Java SDK v0.1 design
 
-The SDK targets Java 8+ with no external runtime dependencies. It implements a subset
+The SDK targets Java 8+. It implements a subset
 of the OpenBao and Vault HTTP APIs ([openapi.yaml](openapi.yaml)); it is neither
 a BetterCloud API/ABI replacement nor a generated client. BetterCloud 5.1.0
 informs the synchronous design, not the public types or routing heuristics.
@@ -34,11 +34,10 @@ informs the synchronous design, not the public types or routing heuristics.
 synchronous) → bounded UTF-8 JSON codec.
 
 The transport closes its connection and HTTP client after each call. It does
-not expose connection pooling or a public close lifecycle. Maven Shade embeds
-and relocates HttpClient, HttpCore, a silent SLF4J binding, and minimal-json in
-the main JAR.
-The dependency-reduced POM does not expose those artifacts to consumers.
-The JAR retains the upstream license and notice files.
+not expose connection pooling or a public close lifecycle. HttpClient 5 and
+minimal-json are regular Maven dependencies; `slf4j-api` is `provided` and uses
+the consumer's SLF4J binding when present. The JAR retains the SDK license
+under `META-INF/`.
 
 Mounts and paths are relative, with each segment independently encoded as
 UTF-8. Empty internal segments, dot segments and backslashes are rejected.
