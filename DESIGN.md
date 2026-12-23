@@ -24,6 +24,14 @@ informs the synchronous design, not the public types or routing heuristics.
   `auth().loginAppRole(mount, roleId, secretId)` return an `AppRoleLogin` with
   the token, lease duration in seconds and renewable flag. Login sends the
   namespace, if set, but not an existing token. No automatic renewal.
+- `auth().renewSelf()` / `renewSelf(increment)` renew the configured token;
+  `renew(token)` / `renew(token, increment)` renew another token by token ID;
+  `renewAccessor(accessor)` / `renewAccessor(accessor, increment)` renew by
+  accessor. They return a `TokenRenewal` with the token value (empty for
+  accessor renewal), lease duration in seconds and renewable flag. `increment`
+  is an optional duration string such as `"30s"` or `"1h"` passed through
+  unchanged; null omits it. All three send the configured token and namespace;
+  `renew` and `renewAccessor` put the target token or accessor in the body.
 - Remote failures are checked `OpenBaoException`s: `HTTP`, `TRANSPORT`, or
   `RESPONSE_FORMAT`; `getStatusCode()` returns the HTTP status when known,
   otherwise `-1`. Invalid local arguments fail with `IllegalArgumentException`.

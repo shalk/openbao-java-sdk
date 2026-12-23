@@ -169,6 +169,64 @@ paths:
         '400': {description: Invalid login input or credentials}
         '403': {$ref: '#/components/responses/Denied'}
         '404': {$ref: '#/components/responses/Missing'}
+  /v1/auth/token/renew-self:
+    parameters:
+      - $ref: '#/components/parameters/Namespace'
+    post:
+      operationId: renewSelf
+      summary: Renew the token used to authenticate the request
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IncrementRequest'}
+            example: {increment: 1h}
+      responses:
+        '200': {$ref: '#/components/responses/RenewedToken'}
+        '400': {description: Token is not renewable or the increment is invalid}
+        '403': {$ref: '#/components/responses/Denied'}
+  /v1/auth/token/renew:
+    parameters:
+      - $ref: '#/components/parameters/Namespace'
+    post:
+      operationId: renewToken
+      summary: Renew another token by token ID; requires a token with permission on this path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string, minLength: 1}
+                increment: {type: string, minLength: 1}
+            example: {token: example-token, increment: 1h}
+      responses:
+        '200': {$ref: '#/components/responses/RenewedToken'}
+        '400': {description: Token is not renewable or the increment is invalid}
+        '403': {$ref: '#/components/responses/Denied'}
+  /v1/auth/token/renew-accessor:
+    parameters:
+      - $ref: '#/components/parameters/Namespace'
+    post:
+      operationId: renewAccessor
+      summary: Renew a token by accessor; requires a token with permission on this path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accessor]
+              properties:
+                accessor: {type: string, minLength: 1}
+                increment: {type: string, minLength: 1}
+            example: {accessor: example-accessor, increment: 1h}
+      responses:
+        '200': {$ref: '#/components/responses/RenewedToken'}
+        '400': {description: Token is not renewable or the increment is invalid}
+        '403': {$ref: '#/components/responses/Denied'}
 components:
   securitySchemes:
     VaultToken:
@@ -214,7 +272,33 @@ components:
       required: [data]
       properties:
         data: {$ref: '#/components/schemas/Secret'}
+    IncrementRequest:
+      type: object
+      properties:
+        increment:
+          type: string
+          minLength: 1
+          description: Requested lease increment such as 30s or 1h; the server may ignore it.
+    AuthResponse:
+      type: object
+      required: [auth]
+      properties:
+        auth:
+          type: object
+          required: [client_token, lease_duration, renewable]
+          properties:
+            client_token:
+              type: string
+              description: Renewed token value; may be empty in a renew-accessor response.
+            lease_duration: {type: integer, format: int64, minimum: 0}
+            renewable: {type: boolean}
   responses:
+    RenewedToken:
+      description: Renewal result; lease_duration is the granted TTL in seconds.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AuthResponse'}
+          example: {auth: {client_token: example-token, lease_duration: 3600, renewable: true}}
     NoContent:
       description: Successful operation with no body
     Denied:
