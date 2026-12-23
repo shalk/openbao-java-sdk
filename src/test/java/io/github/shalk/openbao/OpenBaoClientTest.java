@@ -142,6 +142,75 @@ public class OpenBaoClientTest {
   }
 
   @Test
+  public void renewsTokensThroughAllThreeEndpoints() throws Exception {
+    URI endpoint =
+        mock(
+            exchange -> {
+              record(exchange);
+              if (exchange.getRequestURI().getPath().endsWith("renew-accessor")) {
+                reply(
+                    exchange,
+                    200,
+                    "{\"auth\":{\"client_token\":\"\",\"lease_duration\":900,\"renewable\":true}}");
+              } else {
+                reply(
+                    exchange,
+                    200,
+                    "{\"auth\":{\"client_token\":\"renewed-token\",\"lease_duration\":3600,\"renewable\":true}}");
+              }
+            });
+    OpenBaoClient client =
+        OpenBaoClient.builder(endpoint).namespace("team").token("current-token").build();
+
+    TokenRenewal self = client.auth().renewSelf("1h");
+    Request selfRequest = request("POST", "/v1/auth/token/renew-self");
+    assertEquals("current-token", selfRequest.token);
+    assertEquals("team", selfRequest.namespace);
+    assertEquals("1h", decode(selfRequest.body).get("increment"));
+    assertEquals("renewed-token", self.getClientToken());
+    assertEquals(3600, self.getLeaseDurationSeconds());
+    assertTrue(self.isRenewable());
+    assertFalse(self.toString().contains(self.getClientToken()));
+
+    client.auth().renewSelf();
+    Request selfDefault = request("POST", "/v1/auth/token/renew-self");
+    assertEquals("current-token", selfDefault.token);
+    assertEquals(0, selfDefault.body.length);
+
+    client.auth().renew("other-token", "30m");
+    Request renewRequest = request("POST", "/v1/auth/token/renew");
+    assertEquals("current-token", renewRequest.token);
+    assertEquals("team", renewRequest.namespace);
+    assertEquals("other-token", decode(renewRequest.body).get("token"));
+    assertEquals("30m", decode(renewRequest.body).get("increment"));
+
+    client.auth().renew("other-token");
+    Request renewDefault = request("POST", "/v1/auth/token/renew");
+    assertEquals(singletonMap("token", "other-token"), decode(renewDefault.body));
+
+    TokenRenewal accessor = client.auth().renewAccessor("accessor-1", "5m");
+    Request accessorRequest = request("POST", "/v1/auth/token/renew-accessor");
+    assertEquals("current-token", accessorRequest.token);
+    assertEquals("team", accessorRequest.namespace);
+    assertEquals("accessor-1", decode(accessorRequest.body).get("accessor"));
+    assertEquals("5m", decode(accessorRequest.body).get("increment"));
+    assertEquals("", accessor.getClientToken());
+    assertEquals(900, accessor.getLeaseDurationSeconds());
+    assertTrue(accessor.isRenewable());
+
+    client.auth().renewAccessor("accessor-1");
+    Request accessorDefault = request("POST", "/v1/auth/token/renew-accessor");
+    assertEquals(singletonMap("accessor", "accessor-1"), decode(accessorDefault.body));
+
+    AuthClient auth = client.auth();
+    assertThrows(IllegalArgumentException.class, () -> auth.renewSelf(" "));
+    assertThrows(IllegalArgumentException.class, () -> auth.renew(""));
+    assertThrows(IllegalArgumentException.class, () -> auth.renew("token", ""));
+    assertThrows(IllegalArgumentException.class, () -> auth.renewAccessor(null));
+    assertThrows(IllegalArgumentException.class, () -> auth.renewAccessor("accessor", " "));
+  }
+
+  @Test
   public void redirectsAreNeverFollowedForReadsOrAppRole() throws Exception {
     AtomicInteger hits = new AtomicInteger();
     URI target =
@@ -160,8 +229,10 @@ public class OpenBaoClientTest {
     OpenBaoClient client = OpenBaoClient.builder(source).token("example-token").build();
     failure(OpenBaoException.Kind.HTTP, 307, () -> client.kvV1("kv").read("key"));
     failure(OpenBaoException.Kind.HTTP, 307, () -> client.auth().loginAppRole("role", "secret"));
+    failure(OpenBaoException.Kind.HTTP, 307, () -> client.auth().renewSelf());
     request("GET", "/v1/kv/key");
     request("POST", "/v1/auth/approle/login");
+    request("POST", "/v1/auth/token/renew-self");
     assertEquals(0, hits.get());
   }
 
@@ -222,6 +293,11 @@ public class OpenBaoClientTest {
                     exchange,
                     200,
                     "{\"auth\":{\"client_token\":\"value\",\"lease_duration\":1.9,\"renewable\":true}}");
+              } else if (path.endsWith("renew-self")) {
+                reply(
+                    exchange,
+                    200,
+                    "{\"auth\":{\"client_token\":\"value\",\"lease_duration\":-1,\"renewable\":true}}");
               } else {
                 reply(exchange, 200, "{\"data\":{\"keys\":[\"string\",4]}}");
               }
@@ -233,6 +309,7 @@ public class OpenBaoClientTest {
         OpenBaoException.Kind.RESPONSE_FORMAT,
         200,
         () -> client.auth().loginAppRole("role", "secret"));
+    failure(OpenBaoException.Kind.RESPONSE_FORMAT, 200, () -> client.auth().renewSelf());
   }
 
   @Test

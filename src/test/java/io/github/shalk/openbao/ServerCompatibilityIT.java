@@ -93,6 +93,28 @@ public class ServerCompatibilityIT {
     assertEquals("ok", limited.read("allowed").get("value"));
     assertHttp(403, () -> limited.write("allowed", singletonMap("value", "denied")));
     assertEquals("ok", root.kvV2(V2).read("allowed").get("value"));
+
+    TokenRenewal selfRenewal = root.withToken(auth.getClientToken()).auth().renewSelf("10m");
+    assertEquals(auth.getClientToken(), selfRenewal.getClientToken());
+    assertTrue(selfRenewal.getLeaseDurationSeconds() > 0);
+    assertTrue(selfRenewal.isRenewable());
+
+    Map<String, Object> tokenSettings = new LinkedHashMap<>();
+    tokenSettings.put("policies", Arrays.asList("default"));
+    tokenSettings.put("ttl", "10m");
+    tokenSettings.put("renewable", true);
+    Map<String, Object> created =
+        object(
+            object(admin(endpoint, null, "POST", "auth/token/create", tokenSettings).get("auth")));
+    TokenRenewal renewed = root.auth().renew((String) created.get("client_token"), "20m");
+    assertEquals(created.get("client_token"), renewed.getClientToken());
+    assertTrue(renewed.getLeaseDurationSeconds() > 0);
+    assertTrue(renewed.isRenewable());
+    TokenRenewal renewedAccessor =
+        root.auth().renewAccessor((String) created.get("accessor"), "20m");
+    assertNotNull(renewedAccessor.getClientToken());
+    assertTrue(renewedAccessor.getLeaseDurationSeconds() > 0);
+    assertTrue(renewedAccessor.isRenewable());
   }
 
   private void checkKv(KvClient kv) throws Exception {
